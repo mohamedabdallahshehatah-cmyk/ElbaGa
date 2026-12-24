@@ -9,7 +9,7 @@
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: radial-gradient(circle at top, var(--felt), var(--felt-dark)); color: var(--text); min-height: 100vh; padding: 14px; }
     .app { max-width: 960px; margin: 0 auto; }
-    .card-box { background: rgba(10, 20, 17, 0.84); border: 1px solid rgba(229, 184, 75, 0.35); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .card-box { background: rgba(10, 20, 17, 0.85); border: 1px solid rgba(229, 184, 75, 0.35); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
     h1 { margin: 0 0 8px; font-size: 1.5rem; color: var(--gold); }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     input, select, button { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); font-size: 0.92rem; }
@@ -19,22 +19,33 @@
     button.bot-btn { background: #2563eb; color: #fff; }
     .status { margin-top: 8px; font-size: 0.9rem; color: #d8efe6; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
-    .cards { display: flex; flex-wrap: wrap; gap: 9px; min-height: 116px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,0.28); }
+    .cards { display: flex; flex-wrap: wrap; gap: 9px; min-height: 125px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,0.28); }
+    
+    /* ستايل الكوتشينة الكلاسيكية الأصلية */
     .playing-card {
-      width: 76px; height: 110px; border-radius: 10px;
-      background: linear-gradient(180deg, #ffffff 0%, #f4f4f2 100%);
-      color: #141414; border: 1.5px solid #cbd5e1;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.28);
+      width: 82px; height: 118px; border-radius: 6px;
+      background: #ffffff; color: #111111;
+      border: 1px solid #b4b4b4;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.35);
       display: flex; flex-direction: column; justify-content: space-between;
-      padding: 6px 7px; font-weight: 800; cursor: pointer; user-select: none;
-      transition: transform 0.12s ease;
+      padding: 4px 5px; font-weight: 700; cursor: pointer; user-select: none;
+      transition: transform 0.12s ease; position: relative;
     }
-    .playing-card:hover { transform: translateY(-4px); }
-    .playing-card.red { color: #b91c1c; }
-    .playing-card .top-row, .playing-card .bot-row { display: flex; justify-content: space-between; font-size: 0.85rem; line-height: 1; }
-    .playing-card .bot-row { transform: rotate(180deg); }
-    .playing-card .center-suit { font-size: 1.7rem; text-align: center; line-height: 1; }
-    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #111827; color: var(--gold); border: 1px solid var(--gold); padding: 10px 18px; border-radius: 999px; font-weight: 700; display: none; z-index: 50; text-align: center; max-width: 92vw; }
+    .playing-card:hover { transform: translateY(-5px); }
+    .playing-card.red { color: #d32f2f; }
+    .playing-card .corner-top { display: flex; flex-direction: column; align-items: center; line-height: 1.1; font-size: 0.95rem; align-self: flex-start; }
+    .playing-card .corner-top span { font-size: 0.82rem; }
+    .playing-card .corner-bottom { display: flex; flex-direction: column; align-items: center; line-height: 1.1; font-size: 0.95rem; align-self: flex-end; transform: rotate(180deg); }
+    .playing-card .corner-bottom span { font-size: 0.82rem; }
+    .playing-card .card-art {
+      position: absolute; top: 18px; left: 18px; right: 18px; bottom: 18px;
+      border: 1px solid #cbd5e1; display: flex; justify-content: center; align-items: center;
+      overflow: hidden; background: #fafafa;
+    }
+    .playing-card .card-art svg { width: 100%; height: 100%; }
+    .playing-card .pip-center { font-size: 1.8rem; text-align: center; }
+
+    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #111827; color: var(--gold); border: 1px solid var(--gold); padding: 12px 20px; border-radius: 999px; font-weight: 700; display: none; z-index: 50; text-align: center; max-width: 92vw; }
     .players-list { font-size: 0.86rem; color: #cde3da; margin-top: 6px; }
   </style>
 </head>
@@ -113,12 +124,12 @@
     let botState = null;
 
     const $ = (id) => document.getElementById(id);
-    const toast = (msg) => {
+    const toast = (msg, duration = 3400) => {
       const el = $("toast");
       el.textContent = msg;
       el.style.display = "block";
       clearTimeout(toast._t);
-      toast._t = setTimeout(() => (el.style.display = "none"), 3200);
+      toast._t = setTimeout(() => (el.style.display = "none"), duration);
     };
 
     const cardLabel = (c) => (RANK_LBL[c.r] || c.r) + SUIT_SYM[c.s];
@@ -146,7 +157,6 @@
       return d;
     }
 
-    // إرجاع الولد والكومي لآخر الكوتشينة عند توزيع الأرض مع إشعار المستخدم
     function dealTableClean(deck) {
       const table = [];
       const movedToBack = [];
@@ -164,9 +174,39 @@
       }
 
       const notice = movedToBack.length > 0
-        ? `تنبيه: تم إرجاع (${movedToBack.join(" ، ")}) لآخر الورق`
+        ? `نزل في الأرض (${movedToBack.join(" ، ")}) وتم إرجاعهم لآخر الورق`
         : "";
       return { table, notice };
+    }
+
+    function findCapturedFromTable(card, table) {
+      if (isJack(card)) {
+        return table.length > 0 ? [...table] : [];
+      }
+      const direct = table.filter((t) => t.r === card.r);
+      if (direct.length > 0) return direct;
+
+      if (card.r >= 2 && card.r <= 10) {
+        const target = card.r;
+        const n = table.length;
+        let bestSubset = [];
+        const dfs = (idx, sum, subset) => {
+          if (sum === target && subset.length > bestSubset.length) {
+            bestSubset = [...subset];
+          }
+          if (sum >= target || idx >= n) return;
+          for (let i = idx; i < n; i++) {
+            if (table[i].r <= 10) {
+              subset.push(table[i]);
+              dfs(i + 1, sum + table[i].r, subset);
+              subset.pop();
+            }
+          }
+        };
+        dfs(0, 0, []);
+        return bestSubset;
+      }
+      return [];
     }
 
     function calcRoundPoints(state) {
@@ -197,9 +237,50 @@
     function createCardEl(c, onClick) {
       const lbl = RANK_LBL[c.r] || c.r;
       const sym = SUIT_SYM[c.s];
+      const isR = isRed(c);
       const div = document.createElement("div");
-      div.className = "playing-card" + (isRed(c) ? " red" : "");
-      div.innerHTML = `<div class="top-row"><span>${lbl}</span><span>${sym}</span></div><div class="center-suit">${sym}</div><div class="bot-row"><span>${lbl}</span><span>${sym}</span></div>`;
+      div.className = "playing-card" + (isR ? " red" : "");
+
+      const topCorner = `<div class="corner-top"><span>${lbl}</span><span>${sym}</span></div>`;
+      const botCorner = `<div class="corner-bottom"><span>${lbl}</span><span>${sym}</span></div>`;
+
+      let innerArt = "";
+      if (c.r >= 11 && c.r <= 13) {
+        // رسومات تقليدية ملوّنة مستوحاة من ورق اللعب الكلاسيكي
+        const headColor = isR ? "#b91c1c" : "#1e3a8a";
+        const bodyColor = isR ? "#dc2626" : "#2563eb";
+        const crownColor = "#eab308";
+        const labelText = RANK_LBL[c.r];
+        
+        innerArt = `
+          <div class="card-art">
+            <svg viewBox="0 0 50 70" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1" y="1" width="48" height="68" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.8"/>
+              <!-- النصف العلوي -->
+              <path d="M 12 18 Q 25 10 38 18 L 38 34 L 12 34 Z" fill="${bodyColor}" stroke="#1e293b" stroke-width="0.8"/>
+              <circle cx="25" cy="20" r="5" fill="#fef08a" stroke="#1e293b" stroke-width="0.6"/>
+              <path d="M 21 16 L 25 11 L 29 16 Z" fill="${crownColor}" stroke="#1e293b" stroke-width="0.7"/>
+              <path d="M 18 20 C 20 23, 30 23, 32 20" stroke="#1e293b" stroke-width="0.7" fill="none"/>
+              <text x="25" y="27" font-size="6" font-weight="900" text-anchor="middle" fill="#0f172a">${labelText}</text>
+              <text x="25" y="32" font-size="5.5" font-weight="bold" text-anchor="middle" fill="${isR ? '#dc2626' : '#1e293b'}">${sym}</text>
+              <!-- النصف السفلي المعكوس -->
+              <g transform="rotate(180 25 35)">
+                <path d="M 12 18 Q 25 10 38 18 L 38 34 L 12 34 Z" fill="${bodyColor}" stroke="#1e293b" stroke-width="0.8"/>
+                <circle cx="25" cy="20" r="5" fill="#fef08a" stroke="#1e293b" stroke-width="0.6"/>
+                <path d="M 21 16 L 25 11 L 29 16 Z" fill="${crownColor}" stroke="#1e293b" stroke-width="0.7"/>
+                <path d="M 18 20 C 20 23, 30 23, 32 20" stroke="#1e293b" stroke-width="0.7" fill="none"/>
+                <text x="25" y="27" font-size="6" font-weight="900" text-anchor="middle" fill="#0f172a">${labelText}</text>
+                <text x="25" y="32" font-size="5.5" font-weight="bold" text-anchor="middle" fill="${isR ? '#dc2626' : '#1e293b'}">${sym}</text>
+              </g>
+              <line x1="4" y1="35" x2="46" y2="35" stroke="#94a3b8" stroke-dasharray="2,2"/>
+            </svg>
+          </div>
+        `;
+      } else {
+        innerArt = `<div class="pip-center">${sym}</div>`;
+      }
+
+      div.innerHTML = `${topCorner}${innerArt}${botCorner}`;
       if (onClick) div.onclick = onClick;
       return div;
     }
@@ -238,7 +319,8 @@
 
       if (data.alert && data.alert !== lastAlert) {
         lastAlert = data.alert;
-        toast(data.alert);
+        const duration = data.alert.includes("إرجاعهم لآخر الورق") ? 6500 : 3400;
+        toast(data.alert, duration);
       }
 
       const tableEl = $("tableCards");
@@ -251,7 +333,6 @@
       myHand.forEach((c, idx) => handEl.appendChild(createCardEl(c, () => playMove(myIdx, idx))));
     }
 
-    // قواعد اللعب العادية (مطابقة مباشرة أو ولد يلم الأرض أو حرق كومي)
     function applyMoveToState(state, playerIdx, cardIdx) {
       const maxP = state.maxPlayers || 2;
       const teamIdx = playerIdx % 2;
@@ -263,7 +344,7 @@
       let burnedBy = state.burnedBy ?? null;
       let alertMsg = "";
 
-      const matches = table.filter((t) => t.r === card.r);
+      const taken = findCapturedFromTable(card, table);
 
       if (burnedBy !== null && burnedBy % 2 !== teamIdx && table.length > 0) {
         captured[teamIdx].push(card, ...table);
@@ -280,15 +361,16 @@
           basras[teamIdx] += 1;
           alertMsg = "بصرة ولد! (+10)";
         }
-      } else if (matches.length > 0) {
-        captured[teamIdx].push(card, ...matches);
-        table = table.filter((t) => t.r !== card.r);
+      } else if (taken.length > 0) {
+        captured[teamIdx].push(card, ...taken);
+        const takenSet = new Set(taken);
+        table = table.filter((t) => !takenSet.has(t));
         if (table.length === 0) {
           basras[teamIdx] += 1;
           alertMsg = "بصرة! (+10)";
-        } else if (isBaga(card) || matches.some(isBaga)) {
+        } else if (isBaga(card) || taken.some(isBaga)) {
           alertMsg = "أكلت البجة!";
-        } else if (isDoTayeb(card) || matches.some(isDoTayeb)) {
+        } else if (isDoTayeb(card) || taken.some(isDoTayeb)) {
           alertMsg = "أكلت الدو الطيب!";
         }
       } else {
@@ -337,7 +419,6 @@
       }
     }
 
-    // بوت ذكي على القواعد العادية: أولوية للبصرة والبنط، وعدم ترك بصرة سهلة إلا للضرورة
     function chooseSmartBotCard(state, botIdx) {
       const hand = state.hands[botIdx];
       const table = state.table;
@@ -348,22 +429,18 @@
 
       hand.forEach((c, idx) => {
         let score = 0;
-        const matches = table.filter((t) => t.r === c.r);
-        const matchPts = matches.reduce((s, t) => s + cardPointsValue(t), 0) + cardPointsValue(c);
+        const taken = findCapturedFromTable(c, table);
+        const takenPts = taken.reduce((s, t) => s + cardPointsValue(t), 0) + cardPointsValue(c);
 
         if (burnedByOther && table.length > 0) {
           score += 900 + table.reduce((s, t) => s + cardPointsValue(t), 0) * 35;
         } else if (isJack(c)) {
-          if (table.length === 0) {
-            score += 480; // بصرة ولد
-          } else {
-            const tablePts = table.reduce((s, t) => s + cardPointsValue(t), 0);
-            score += 220 + tablePts * 75 + table.length * 10;
-          }
-        } else if (matches.length > 0) {
-          const clearsTable = matches.length === table.length;
-          if (clearsTable) score += 1000 + matchPts * 50;
-          else score += 260 + matchPts * 80 + matches.length * 12;
+          if (table.length === 0) score += 480;
+          else score += 220 + table.reduce((s, t) => s + cardPointsValue(t), 0) * 75 + table.length * 10;
+        } else if (taken.length > 0) {
+          const clearsTable = taken.length === table.length;
+          if (clearsTable) score += 1000 + takenPts * 50;
+          else score += 260 + takenPts * 80 + taken.length * 12;
         } else {
           if (table.length === 0) score -= 140;
           if (isBaga(c)) score -= 700;
@@ -401,6 +478,7 @@
       if (roomUnsub) { roomUnsub(); roomUnsub = null; }
       isBotMode = true;
       currentRoom = null;
+      lastAlert = "";
       const deck = makeDeck();
       const hands = [deck.splice(0, 4), deck.splice(0, 4)];
       const { table, notice } = dealTableClean(deck);
@@ -425,6 +503,7 @@
     $("createBtn").onclick = async () => {
       if (!uid) return toast("انتظر اكتمال الاتصال بـ Firebase");
       isBotMode = false;
+      lastAlert = "";
       const maxP = Number($("modeSelect").value);
       const code = ($("roomCode").value.trim() || String(Math.floor(1000 + Math.random() * 9000)));
       $("roomCode").value = code;
@@ -469,6 +548,7 @@
     };
 
     $("dealBtn").onclick = async () => {
+      lastAlert = "";
       if (isBotMode) {
         const roundPts = calcRoundPoints(botState);
         const nextScores = [botState.scores[0] + roundPts[0], botState.scores[1] + roundPts[1]];
