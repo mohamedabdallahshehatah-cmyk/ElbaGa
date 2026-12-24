@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>بصرة الشلة - أونلاين</title>
+  <style>
+    :root { --felt: #0f4c3a; --felt-dark: #093024; --gold: #e5b84b; --panel: #13221d; --text: #f6f7f5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: radial-gradient(circle at top, var(--felt), var(--felt-dark)); color: var(--text); min-height: 100vh; padding: 16px; }
+    .app { max-width: 920px; margin: 0 auto; }
+    .card-box { background: rgba(10, 20, 17, 0.78); border: 1px solid rgba(229, 184, 75, 0.35); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; color: var(--gold); }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input, button { padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); font-size: 0.95rem; }
+    input { background: #0c1613; color: var(--text); min-width: 150px; }
+    button { background: var(--gold); color: #161616; font-weight: 700; cursor: pointer; border: none; }
+    button.secondary { background: #263b34; color: var(--text); border: 1px solid rgba(255,255,255,0.18); }
+    .status { margin-top: 8px; font-size: 0.9rem; color: #d8efe6; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .cards { display: flex; flex-wrap: wrap; gap: 8px; min-height: 112px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,0.25); }
+    .playing-card { width: 74px; height: 106px; border-radius: 8px; background: #fff; color: #111; border: 1px solid #d4d4d4; display: flex; flex-direction: column; justify-content: space-between; padding: 6px; font-weight: 700; cursor: pointer; user-select: none; transform: none; }
+    .playing-card.red { color: #b91c1c; }
+    .playing-card .suit { font-size: 1.3rem; text-align: center; }
+    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #111827; color: var(--gold); border: 1px solid var(--gold); padding: 10px 18px; border-radius: 999px; font-weight: 700; display: none; z-index: 50; }
+    .rules { font-size: 0.88rem; line-height: 1.6; color: #dce7e2; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card-box">
+      <h1>بصرة الشلة</h1>
+      <div class="row">
+        <input id="playerName" placeholder="اسمك" value="لاعب" />
+        <input id="roomCode" placeholder="كود الغرفة (4 أرقام)" maxlength="6" />
+        <button id="createBtn">إنشاء غرفة</button>
+        <button id="joinBtn" class="secondary">دخول غرفة</button>
+        <button id="dealBtn" class="secondary" disabled>توزيع ورق جديد</button>
+      </div>
+      <div id="status" class="status">جاري الاتصال بـ Firebase...</div>
+    </div>
+
+    <div class="grid">
+      <div class="card-box">
+        <strong>النتيجة (الهدف 110)</strong>
+        <div id="scores" class="status">لا توجد غرفة نشطة</div>
+      </div>
+      <div class="card-box">
+        <strong>الدور الحالي</strong>
+        <div id="turnInfo" class="status">-</div>
+      </div>
+    </div>
+
+    <div class="card-box">
+      <strong>الأرض</strong>
+      <div id="tableCards" class="cards"></div>
+    </div>
+
+    <div class="card-box">
+      <strong>ورقك (اضغط على ورقة للعبها)</strong>
+      <div id="handCards" class="cards"></div>
+    </div>
+
+    <div class="card-box rules">
+      <strong>قوانين الدور (16 بونط):</strong> القص بـ 4، الولد بـ 4، الدو الطيب (2 سباتي) بـ 2، البجة (10 ديمن) بـ 3، الأكثرية بـ 3، البصرة +10، وبصرة الولد متاحة. نزول 7 ديمن (الكومي) على أرض فاضية يحرق الأرض وأي ورقة تالية من الخصم تلمها وتُحسب بصرة.
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyA6akKt-yfsiU45LSqJCrvBe7_9D0pmiH0",
+      authDomain: "baga-88c98.firebaseapp.com",
+      projectId: "baga-88c98",
+      storageBucket: "baga-88c98.firebasestorage.app",
+      messagingSenderId: "681212051158",
+      appId: "1:681212051158:web:05e5a1e20f7bb4a1a5d377",
+      measurementId: "G-NKX2QCZPCK"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const SUITS = ["S", "H", "D", "C"];
+    const SUIT_SYM = { S: "♠", H: "♥", D: "♦", C: "♣" };
+    const RANKS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+    const RANK_LBL = { 1: "A", 11: "J", 12: "Q", 13: "K" };
+
+    let uid = null;
+    let currentRoom = null;
+    let roomUnsub = null;
+    let lastAlert = "";
+
+    const $ = (id) => document.getElementById(id);
+    const toast = (msg) => {
+      const el = $("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => (el.style.display = "none"), 2600);
+    };
+
+    const cardLabel = (c) => (RANK_LBL[c.r] || c.r) + SUIT_SYM[c.s];
+    const isRed = (c) => c.s === "H" || c.s === "D";
+    const isKomi = (c) => c.r === 7 && c.s === "D";
+    const isDoTayeb = (c) => c.r === 2 && c.s === "C";
+    const isBaga = (c) => c.r === 10 && c.s === "D";
+
+    function makeDeck() {
+      const d = [];
+      for (const s of SUITS) for (const r of RANKS) d.push({ s, r });
+      for (let i = d.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [d[i], d[j]] = [d[j], d[i]];
+      }
+      return d;
+    }
+
+    function calcRoundPoints(state) {
+      const p = [0, 0];
+      const cap = state.captured || [[], []];
+      const counts = [cap[0].length, cap[1].length];
+      if (counts[0] > counts[1]) p[0] += 3;
+      else if (counts[1] > counts[0]) p[1] += 3;
+
+      for (let i = 0; i < 2; i++) {
+        for (const c of cap[i]) {
+          if (c.r === 1) p[i] += 4;
+          if (c.r === 11) p[i] += 4;
+          if (isDoTayeb(c)) p[i] += 2;
+          if (isBaga(c)) p[i] += 3;
+        }
+        p[i] += (state.basras?.[i] || 0) * 10;
+      }
+      return p;
+    }
+
+    signInAnonymously(auth).catch((e) => {
+      $("status").textContent = "خطأ في تسجيل الدخول المجهول: " + e.message;
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        uid = user.uid;
+        $("status").textContent = "متصل بـ Firebase (جاهز للغرف)";
+      }
+    });
+
+    function subscribeRoom(code) {
+      if (roomUnsub) roomUnsub();
+      currentRoom = code;
+      $("dealBtn").disabled = false;
+      roomUnsub = onSnapshot(doc(db, "rooms", code), (snap) => {
+        if (!snap.exists()) return;
+        renderRoom(snap.data());
+      });
+    }
+
+    function renderRoom(data) {
+      const myIdx = data.players?.[0]?.uid === uid ? 0 : 1;
+      const p0 = data.players?.[0]?.name || "لاعب 1";
+      const p1 = data.players?.[1]?.name || "بانتظار اللاعب 2";
+      const scores = data.scores || [0, 0];
+      const roundPts = calcRoundPoints(data);
+
+      $("scores").innerHTML = `${p0}: <b>${scores[0]}</b> (دور: ${roundPts[0]}) | ${p1}: <b>${scores[1]}</b> (دور: ${roundPts[1]})`;
+      const turnName = data.players?.[data.turn]?.name || "-";
+      $("turnInfo").textContent = `${turnName}${data.burnedBy !== null && data.burnedBy !== undefined ? " — الأرض محروقة بالكومي!" : ""}`;
+
+      if (data.alert && data.alert !== lastAlert) {
+        lastAlert = data.alert;
+        toast(data.alert);
+      }
+
+      const tableEl = $("tableCards");
+      tableEl.innerHTML = "";
+      (data.table || []).forEach((c) => {
+        const div = document.createElement("div");
+        div.className = "playing-card" + (isRed(c) ? " red" : "");
+        div.innerHTML = `<span>${RANK_LBL[c.r] || c.r}</span><span class="suit">${SUIT_SYM[c.s]}</span><span>${cardLabel(c)}</span>`;
+        tableEl.appendChild(div);
+      });
+
+      const handEl = $("handCards");
+      handEl.innerHTML = "";
+      const myHand = data.hands?.[myIdx] || [];
+      myHand.forEach((c, idx) => {
+        const div = document.createElement("div");
+        div.className = "playing-card" + (isRed(c) ? " red" : "");
+        div.innerHTML = `<span>${RANK_LBL[c.r] || c.r}</span><span class="suit">${SUIT_SYM[c.s]}</span><span>${cardLabel(c)}</span>`;
+        div.onclick = () => playCard(myIdx, idx, data);
+        handEl.appendChild(div);
+      });
+    }
+
+    async function dealNewRound(code, existingPlayers = null, existingScores = [0, 0]) {
+      const deck = makeDeck();
+      const hands = [deck.splice(0, 4), deck.splice(0, 4)];
+      const table = deck.splice(0, 4);
+      const roomRef = doc(db, "rooms", code);
+      const snap = await getDoc(roomRef);
+      const players = existingPlayers || snap.data()?.players || [{ uid, name: $("playerName").value.trim() || "لاعب 1" }];
+
+      await updateDoc(roomRef, {
+        players,
+        deck,
+        hands,
+        table,
+        captured: [[], []],
+        basras: [0, 0],
+        scores: existingScores,
+        turn: 0,
+        burnedBy: null,
+        alert: "تم توزيع دور جديد"
+      });
+    }
+
+    $("createBtn").onclick = async () => {
+      if (!uid) return toast("انتظر اكتمال الاتصال");
+      const code = ($("roomCode").value.trim() || String(Math.floor(1000 + Math.random() * 9000)));
+      $("roomCode").value = code;
+      const deck = makeDeck();
+      const roomData = {
+        players: [{ uid, name: $("playerName").value.trim() || "لاعب 1" }],
+        deck,
+        hands: [deck.splice(0, 4), deck.splice(0, 4)],
+        table: deck.splice(0, 4),
+        captured: [[], []],
+        basras: [0, 0],
+        scores: [0, 0],
+        turn: 0,
+        burnedBy: null,
+        alert: `تم إنشاء الغرفة ${code}`
+      };
+      await setDoc(doc(db, "rooms", code), roomData);
+      subscribeRoom(code);
+      $("status").textContent = `غرفة نشطة بكود: ${code}`;
+    };
+
+    $("joinBtn").onclick = async () => {
+      if (!uid) return toast("انتظر اكتمال الاتصال");
+      const code = $("roomCode").value.trim();
+      if (!code) return toast("اكتب كود الغرفة");
+      const ref = doc(db, "rooms", code);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return toast("الغرفة غير موجودة");
+      const data = snap.data();
+      const players = [...(data.players || [])];
+      if (!players.some((p) => p.uid === uid) && players.length < 2) {
+        players.push({ uid, name: $("playerName").value.trim() || "لاعب 2" });
+        await updateDoc(ref, { players, alert: `${players[1].name} انضم للغرفة` });
+      }
+      subscribeRoom(code);
+      $("status").textContent = `دخلت غرفة: ${code}`;
+    };
+
+    $("dealBtn").onclick = async () => {
+      if (!currentRoom) return;
+      const ref = doc(db, "rooms", currentRoom);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return;
+      const data = snap.data();
+      const roundPts = calcRoundPoints(data);
+      const nextScores = [data.scores[0] + roundPts[0], data.scores[1] + roundPts[1]];
+      await dealNewRound(currentRoom, data.players, nextScores);
+    };
+
+    async function playCard(myIdx, cardIdx, data) {
+      if (data.turn !== myIdx) return toast("مش دورك دلوقتي");
+      const hands = [
+        [...(data.hands?.[0] || [])],
+        [...(data.hands?.[1] || [])]
+      ];
+      const card = hands[myIdx].splice(cardIdx, 1)[0];
+      let table = [...(data.table || [])];
+      const captured = [
+        [...(data.captured?.[0] || [])],
+        [...(data.captured?.[1] || [])]
+      ];
+      const basras = [...(data.basras || [0, 0])];
+      let burnedBy = data.burnedBy ?? null;
+      let alertMsg = "";
+
+      if (isDoTayeb(card)) alertMsg = "نزل الدو الطيب (2 سباتي)!";
+      if (isBaga(card)) alertMsg = "نزلت البجة (10 ديمن)!";
+
+      const matches = table.filter((t) => t.r === card.r);
+      if (card.r === 11) {
+        const wasEmpty = table.length === 0;
+        captured[myIdx].push(card, ...table);
+        table = [];
+        burnedBy = null;
+        if (wasEmpty) {
+          basras[myIdx] += 1;
+          alertMsg = "بصرة ولد! (+10)";
+        }
+      } else if (burnedBy !== null && burnedBy !== myIdx) {
+        captured[myIdx].push(card, ...table);
+        table = [];
+        burnedBy = null;
+        basras[myIdx] += 1;
+        alertMsg = "بصرة حرق الكومي! (+10)";
+      } else if (matches.length > 0) {
+        captured[myIdx].push(card, ...matches);
+        table = table.filter((t) => t.r !== card.r);
+        if (table.length === 0) {
+          basras[myIdx] += 1;
+          alertMsg = "بصرة! (+10)";
+        }
+      } else {
+        table.push(card);
+        if (isKomi(card) && table.length === 1) {
+          burnedBy = myIdx;
+          alertMsg = "حرق الكومي! الأرض مستنية الخصم";
+        }
+      }
+
+      const deck = [...(data.deck || [])];
+      while (hands[0].length < 4 && deck.length > 0) hands[0].push(deck.shift());
+      while (hands[1].length < 4 && deck.length > 0) hands[1].push(deck.shift());
+
+      const nextTurn = myIdx === 0 ? 1 : 0;
+      const ref = doc(db, "rooms", currentRoom);
+      await updateDoc(ref, {
+        deck,
+        hands,
+        table,
+        captured,
+        basras,
+        burnedBy,
+        turn: nextTurn,
+        alert: alertMsg || data.alert || ""
+      });
+    }
+  </script>
+</body>
+</html>
