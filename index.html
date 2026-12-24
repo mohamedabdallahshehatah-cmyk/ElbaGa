@@ -20,6 +20,8 @@
     .status { margin-top: 8px; font-size: 0.9rem; color: #d8efe6; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
     .cards { display: flex; flex-wrap: wrap; gap: 9px; min-height: 125px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,0.28); }
+    .breakdown-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 6px; }
+    .bd-col { background: rgba(255,255,255,0.04); border: 1px solid rgba(229,184,75,0.2); border-radius: 10px; padding: 8px 12px; font-size: 0.85rem; line-height: 1.75; }
 
     /* ترابيزة الأرض */
     .table-felt {
@@ -118,6 +120,11 @@
       <strong>ورقك (اضغط على ورقة للعبها)</strong>
       <div id="handCards" class="cards"></div>
     </div>
+
+    <div class="card-box">
+      <strong>تفنيطة البناط (الحساب التفصيلي للدور الحالي)</strong>
+      <div id="breakdown" class="breakdown-grid"></div>
+    </div>
   </div>
   <div id="toast" class="toast"></div>
 
@@ -210,8 +217,16 @@
       return { table, notice };
     }
 
+    function isTableBasraForKomi(table) {
+      if (table.length === 0) return false;
+      if (table.length === 1) return true;
+      const allNumeric = table.every((c) => c.r >= 1 && c.r <= 10);
+      if (!allNumeric) return false;
+      const sum = table.reduce((acc, c) => acc + c.r, 0);
+      return sum <= 10;
+    }
+
     function findCapturedFromTable(card, table) {
-      // الولد والسبعة الكومي يقشان كل ورق الأرض إذا كانت الأرض غير فارغة
       if (isJack(card) || isKomi(card)) {
         return table.length > 0 ? [...table] : [];
       }
@@ -241,18 +256,47 @@
       return [];
     }
 
-    function calcRoundPoints(state) {
-      const p = [0, 0];
+    function getDetailedBreakdown(state) {
       const cap = state.captured || [[], []];
       const counts = [cap[0].length, cap[1].length];
-      if (counts[0] > 26 || counts[0] > counts[1]) p[0] += 3;
-      else if (counts[1] > 26 || counts[1] > counts[0]) p[1] += 3;
-
-      for (let t = 0; t < 2; t++) {
-        for (const c of cap[t]) p[t] += cardPointsValue(c);
-        p[t] += (state.basras?.[t] || 0) * 10;
+      const maj = [0, 0];
+      if (counts[0] !== counts[1]) {
+        if (counts[0] > 26 || (counts[0] <= 26 && counts[1] <= 26 && counts[0] > counts[1])) maj[0] = 3;
+        else if (counts[1] > 26 || (counts[0] <= 26 && counts[1] <= 26 && counts[1] > counts[0])) maj[1] = 3;
       }
-      return p;
+
+      return [0, 1].map((t) => {
+        const cards = cap[t];
+        const aces = cards.filter((c) => c.r === 1).length;
+        const jacks = cards.filter((c) => c.r === 11).length;
+        const doCount = cards.filter(isDoTayeb).length;
+        const bagaCount = cards.filter(isBaga).length;
+        const basraCount = state.basras?.[t] || 0;
+
+        const doPts = doCount * 2;
+        const bagaPts = bagaCount * 3;
+        const basraPts = basraCount * 10;
+        const total = maj[t] + aces + jacks + doPts + bagaPts + basraPts;
+
+        return {
+          count: counts[t],
+          majPts: maj[t],
+          aces,
+          jacks,
+          doCount,
+          doPts,
+          bagaCount,
+          bagaPts,
+          basraCount,
+          basraPts,
+          total
+        };
+      });
+    }
+
+    function calcRoundPoints(state) {
+      const bd = getDetailedBreakdown(state);
+      return [bd[0].total, bd[1].total];
     }
 
     signInAnonymously(auth).catch((e) => {
@@ -281,11 +325,9 @@
 
       let innerArt = "";
       if (c.r >= 11 && c.r <= 13) {
-        const headColor = isR ? "#b91c1c" : "#1e3a8a";
         const bodyColor = isR ? "#dc2626" : "#2563eb";
         const crownColor = "#eab308";
         const labelText = RANK_LBL[c.r];
-
         innerArt = `
           <div class="card-art">
             <svg viewBox="0 0 50 70" xmlns="http://www.w3.org/2000/svg">
@@ -328,21 +370,49 @@
       });
     }
 
+    function renderBreakdown(data, bd) {
+      const maxP = data.maxPlayers || 2;
+      const labels = maxP === 4
+        ? [
+            `فريق أ (${data.players?.[0]?.name || "لاعب 1"} + ${data.players?.[2]?.name || "لاعب 3"})`,
+            `فريق ب (${data.players?.[1]?.name || "لاعب 2"} + ${data.players?.[3]?.name || "لاعب 4"})`
+          ]
+        : [
+            data.players?.[0]?.name || "لاعب 1",
+            data.players?.[1]?.name || "الخصم"
+          ];
+
+      $("breakdown").innerHTML = [0, 1].map((t) => {
+        const b = bd[t];
+        return `
+          <div class="bd-col">
+            <strong style="color:var(--gold)">${labels[t]} — المجموع: ${b.total} بونط</strong><br/>
+            • عدد الورق المأكول: <b>${b.count}</b> ${b.majPts ? "(أكثرية +3)" : "(تعادل/أقل 0)"}<br/>
+            • الأصوص (A): <b>${b.aces}</b> (+${b.aces})<br/>
+            • الولاد (J): <b>${b.jacks}</b> (+${b.jacks})<br/>
+            • الدو الطيب (2♣): <b>${b.doCount}</b> (+${b.doPts})<br/>
+            • البجة (10♦): <b>${b.bagaCount}</b> (+${b.bagaPts})<br/>
+            • البصرات: <b>${b.basraCount}</b> (+${b.basraPts})
+          </div>
+        `;
+      }).join("");
+    }
+
     function renderGame(data) {
       const maxP = data.maxPlayers || 2;
       const myIdx = isBotMode ? 0 : Math.max(0, data.players.findIndex((p) => p.uid === uid));
       const scores = data.scores || [0, 0];
-      const roundPts = calcRoundPoints(data);
+      const bd = getDetailedBreakdown(data);
 
       if (maxP === 4) {
         const t0Names = [data.players?.[0]?.name || "لاعب 1", data.players?.[2]?.name || "لاعب 3"].join(" + ");
         const t1Names = [data.players?.[1]?.name || "لاعب 2", data.players?.[3]?.name || "لاعب 4"].join(" + ");
-        $("scores").innerHTML = `<b>فريق أ</b> (${t0Names}): ${scores[0]} (+${roundPts[0]}) | <b>فريق ب</b> (${t1Names}): ${scores[1]} (+${roundPts[1]})`;
+        $("scores").innerHTML = `<b>فريق أ</b> (${t0Names}): ${scores[0]} (+${bd[0].total}) | <b>فريق ب</b> (${t1Names}): ${scores[1]} (+${bd[1].total})`;
         $("playersList").textContent = `المنضمين: ${data.players.length} / 4 — (${data.players.map((p, i) => `${p.name} [فريق ${i % 2 === 0 ? "أ" : "ب"}]`).join(" ، ")})`;
       } else {
         const p0 = data.players?.[0]?.name || "لاعب 1";
         const p1 = data.players?.[1]?.name || "بانتظار اللاعب 2";
-        $("scores").innerHTML = `${p0}: <b>${scores[0]}</b> (+${roundPts[0]}) | ${p1}: <b>${scores[1]}</b> (+${roundPts[1]})`;
+        $("scores").innerHTML = `${p0}: <b>${scores[0]}</b> (+${bd[0].total}) | ${p1}: <b>${scores[1]}</b> (+${bd[1].total})`;
         $("playersList").textContent = isBotMode ? "وضع فردي ضد البوت الذكي" : `المنضمين: ${data.players.length} / 2`;
       }
 
@@ -366,6 +436,8 @@
       handEl.innerHTML = "";
       const myHand = data.hands?.[myIdx] || [];
       myHand.forEach((c, idx) => handEl.appendChild(createCardEl(c, () => playMove(myIdx, idx))));
+
+      renderBreakdown(data, bd);
     }
 
     function computeNextState(state, playerIdx, cardIdx) {
@@ -377,36 +449,51 @@
       const captured = [[...state.captured[0]], [...state.captured[1]]];
       const basras = [...state.basras];
       let burnedBy = state.burnedBy ?? null;
+      let lastCapturerTeam = state.lastCapturerTeam ?? 0;
       let alertMsg = "";
 
       const taken = findCapturedFromTable(card, table);
 
-      if (burnedBy !== null && burnedBy % 2 !== teamIdx && table.length > 0) {
+      if (isJack(card)) {
+        if (table.length > 0) {
+          captured[teamIdx].push(card, ...table);
+          table = [];
+          burnedBy = null;
+          lastCapturerTeam = teamIdx;
+          alertMsg = `قش الأرض بالولد (${taken.map(cardLabel).join(" ، ")})`;
+        } else {
+          table.push(card);
+        }
+      } else if (isKomi(card)) {
+        if (table.length > 0) {
+          const basraKomi = isTableBasraForKomi(table);
+          captured[teamIdx].push(card, ...table);
+          table = [];
+          burnedBy = null;
+          lastCapturerTeam = teamIdx;
+          if (basraKomi) {
+            basras[teamIdx] += 1;
+            alertMsg = `بصرة كومي! (+10) (${taken.map(cardLabel).join(" ، ")})`;
+          } else {
+            alertMsg = `قش الأرض بالكومي (${taken.map(cardLabel).join(" ، ")})`;
+          }
+        } else {
+          table.push(card);
+          burnedBy = playerIdx;
+          alertMsg = "حرق الكومي! الأرض مستنية الخصم";
+        }
+      } else if (burnedBy !== null && burnedBy % 2 !== teamIdx && table.length > 0) {
         captured[teamIdx].push(card, ...table);
         table = [];
         burnedBy = null;
+        lastCapturerTeam = teamIdx;
         basras[teamIdx] += 1;
         alertMsg = "بصرة حرق الكومي! (+10)";
-      } else if (isJack(card)) {
-        const wasEmpty = table.length === 0;
-        captured[teamIdx].push(card, ...table);
-        table = [];
-        burnedBy = null;
-        if (wasEmpty) {
-          basras[teamIdx] += 1;
-          alertMsg = "بصرة ولد! (+10)";
-        } else {
-          alertMsg = `قش الأرض بالولد (${taken.map(cardLabel).join(" ، ")})`;
-        }
-      } else if (isKomi(card) && table.length > 0) {
-        captured[teamIdx].push(card, ...table);
-        table = [];
-        burnedBy = null;
-        alertMsg = `قش الأرض بالكومي (${taken.map(cardLabel).join(" ، ")})`;
       } else if (taken.length > 0) {
         captured[teamIdx].push(card, ...taken);
         const takenSet = new Set(taken);
         table = table.filter((t) => !takenSet.has(t));
+        lastCapturerTeam = teamIdx;
         if (table.length === 0) {
           basras[teamIdx] += 1;
           alertMsg = "بصرة! (+10)";
@@ -415,16 +502,19 @@
         }
       } else {
         table.push(card);
-        if (isKomi(card) && table.length === 1) {
-          burnedBy = playerIdx;
-          alertMsg = "حرق الكومي! الأرض مستنية الخصم";
-        }
       }
 
       const deck = [...state.deck];
-      if (hands.every((h) => h.length === 0) && deck.length > 0) {
-        for (let i = 0; i < maxP; i++) {
-          for (let k = 0; k < 4 && deck.length > 0; k++) hands[i].push(deck.shift());
+      if (hands.every((h) => h.length === 0)) {
+        if (deck.length > 0) {
+          for (let i = 0; i < maxP; i++) {
+            for (let k = 0; k < 4 && deck.length > 0; k++) hands[i].push(deck.shift());
+          }
+        } else if (table.length > 0) {
+          // آخر لمّة: صاحب آخر لمّة ياخد كل الورق المتبقي على الأرض
+          captured[lastCapturerTeam].push(...table);
+          table = [];
+          alertMsg = `آخر لمّة: ${lastCapturerTeam === 0 ? "فريق أ" : "فريق ب"} أخذ باقي ورق الأرض`;
         }
       }
 
@@ -439,6 +529,7 @@
           captured,
           basras,
           burnedBy,
+          lastCapturerTeam,
           turn: nextTurn,
           alert: alertMsg || ""
         }
@@ -512,8 +603,11 @@
 
         if (burnedByOther && table.length > 0) {
           score += 900 + table.reduce((s, t) => s + cardPointsValue(t), 0) * 35;
-        } else if (isJack(c) || isKomi(c)) {
-          if (table.length === 0) score += isJack(c) ? 480 : -350;
+        } else if (isKomi(c) && table.length > 0) {
+          const isBasra = isTableBasraForKomi(table);
+          score += (isBasra ? 1050 : 280) + table.reduce((s, t) => s + cardPointsValue(t), 0) * 75 + table.length * 12;
+        } else if (isJack(c)) {
+          if (table.length === 0) score -= 500;
           else score += 260 + table.reduce((s, t) => s + cardPointsValue(t), 0) * 75 + table.length * 12;
         } else if (taken.length > 0) {
           const clearsTable = taken.length === table.length;
@@ -582,6 +676,7 @@
         scores: [0, 0],
         turn: 0,
         burnedBy: null,
+        lastCapturerTeam: 0,
         alert: notice || "بدأت اللعب ضد البوت الذكي!"
       };
       $("dealBtn").disabled = false;
@@ -610,6 +705,7 @@
         scores: [0, 0],
         turn: 0,
         burnedBy: null,
+        lastCapturerTeam: 0,
         alert: notice || `تم إنشاء غرفة (${maxP === 4 ? "2 ضد 2" : "فردي"}) بكود ${code}`
       };
       await setDoc(doc(db, "rooms", code), roomData);
@@ -654,7 +750,8 @@
           scores: nextScores,
           turn: 0,
           burnedBy: null,
-          alert: notice || "تم توزيع دور جديد!"
+          lastCapturerTeam: 0,
+          alert: notice || `نهاية الدور: محمد +${roundPts[0]} | البوت +${roundPts[1]}`
         };
         renderGame(botState);
         return;
@@ -679,7 +776,8 @@
         scores: nextScores,
         turn: 0,
         burnedBy: null,
-        alert: notice || "تم توزيع دور جديد!"
+        lastCapturerTeam: 0,
+        alert: notice || `نهاية الدور: الأول +${roundPts[0]} | الثاني +${roundPts[1]}`
       });
     };
   </script>
