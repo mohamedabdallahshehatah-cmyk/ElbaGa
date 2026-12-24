@@ -20,7 +20,29 @@
     .status { margin-top: 8px; font-size: 0.9rem; color: #d8efe6; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
     .cards { display: flex; flex-wrap: wrap; gap: 9px; min-height: 125px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,0.28); }
-    
+
+    /* ترابيزة الأرض */
+    .table-felt {
+      position: relative;
+      min-height: 195px;
+      padding: 20px 18px;
+      border-radius: 999px;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(28, 118, 90, 0.92), rgba(9, 48, 36, 0.97)),
+        repeating-linear-gradient(45deg, rgba(255,255,255,0.015) 0 2px, transparent 2px 6px);
+      border: 6px solid #5c3a21;
+      box-shadow: inset 0 0 28px rgba(0,0,0,0.55), 0 10px 24px rgba(0,0,0,0.45);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      overflow: hidden;
+    }
+    @media (max-width: 600px) {
+      .table-felt { border-radius: 36px; padding: 18px 12px; }
+    }
+
     /* ستايل الكوتشينة الكلاسيكية الأصلية */
     .playing-card {
       width: 82px; height: 118px; border-radius: 6px;
@@ -29,10 +51,17 @@
       box-shadow: 0 3px 8px rgba(0,0,0,0.35);
       display: flex; flex-direction: column; justify-content: space-between;
       padding: 4px 5px; font-weight: 700; cursor: pointer; user-select: none;
-      transition: transform 0.12s ease; position: relative;
+      transition: transform 0.25s ease, opacity 0.85s ease, box-shadow 0.25s ease;
+      position: relative;
     }
     .playing-card:hover { transform: translateY(-5px); }
     .playing-card.red { color: #d32f2f; }
+    .playing-card.capturing {
+      box-shadow: 0 0 0 3px #e5b84b, 0 12px 24px rgba(229, 184, 75, 0.55);
+      transform: translateY(-14px) scale(1.06) rotate(var(--tilt, 0deg));
+      opacity: 0.25;
+      z-index: 10;
+    }
     .playing-card .corner-top { display: flex; flex-direction: column; align-items: center; line-height: 1.1; font-size: 0.95rem; align-self: flex-start; }
     .playing-card .corner-top span { font-size: 0.82rem; }
     .playing-card .corner-bottom { display: flex; flex-direction: column; align-items: center; line-height: 1.1; font-size: 0.95rem; align-self: flex-end; transform: rotate(180deg); }
@@ -81,8 +110,8 @@
     </div>
 
     <div class="card-box">
-      <strong>الأرض</strong>
-      <div id="tableCards" class="cards"></div>
+      <strong>ترابيزة الأرض</strong>
+      <div id="tableCards" class="table-felt"></div>
     </div>
 
     <div class="card-box">
@@ -122,6 +151,7 @@
     let lastAlert = "";
     let isBotMode = false;
     let botState = null;
+    let isAnimatingCapture = false;
 
     const $ = (id) => document.getElementById(id);
     const toast = (msg, duration = 3400) => {
@@ -132,6 +162,7 @@
       toast._t = setTimeout(() => (el.style.display = "none"), duration);
     };
 
+    const cardKey = (c) => `${c.s}-${c.r}`;
     const cardLabel = (c) => (RANK_LBL[c.r] || c.r) + SUIT_SYM[c.s];
     const isRed = (c) => c.s === "H" || c.s === "D";
     const isKomi = (c) => c.r === 7 && c.s === "D";
@@ -180,7 +211,8 @@
     }
 
     function findCapturedFromTable(card, table) {
-      if (isJack(card)) {
+      // الولد والسبعة الكومي يقشان كل ورق الأرض إذا كانت الأرض غير فارغة
+      if (isJack(card) || isKomi(card)) {
         return table.length > 0 ? [...table] : [];
       }
       const direct = table.filter((t) => t.r === card.r);
@@ -234,43 +266,43 @@
       }
     });
 
-    function createCardEl(c, onClick) {
+    function createCardEl(c, onClick, tiltDeg = 0) {
       const lbl = RANK_LBL[c.r] || c.r;
       const sym = SUIT_SYM[c.s];
       const isR = isRed(c);
       const div = document.createElement("div");
       div.className = "playing-card" + (isR ? " red" : "");
+      div.dataset.cardKey = cardKey(c);
+      div.style.setProperty("--tilt", `${tiltDeg}deg`);
+      if (!onClick) div.style.transform = `rotate(${tiltDeg}deg)`;
 
       const topCorner = `<div class="corner-top"><span>${lbl}</span><span>${sym}</span></div>`;
       const botCorner = `<div class="corner-bottom"><span>${lbl}</span><span>${sym}</span></div>`;
 
       let innerArt = "";
       if (c.r >= 11 && c.r <= 13) {
-        // رسومات تقليدية ملوّنة مستوحاة من ورق اللعب الكلاسيكي
         const headColor = isR ? "#b91c1c" : "#1e3a8a";
         const bodyColor = isR ? "#dc2626" : "#2563eb";
         const crownColor = "#eab308";
         const labelText = RANK_LBL[c.r];
-        
+
         innerArt = `
           <div class="card-art">
             <svg viewBox="0 0 50 70" xmlns="http://www.w3.org/2000/svg">
               <rect x="1" y="1" width="48" height="68" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.8"/>
-              <!-- النصف العلوي -->
               <path d="M 12 18 Q 25 10 38 18 L 38 34 L 12 34 Z" fill="${bodyColor}" stroke="#1e293b" stroke-width="0.8"/>
               <circle cx="25" cy="20" r="5" fill="#fef08a" stroke="#1e293b" stroke-width="0.6"/>
               <path d="M 21 16 L 25 11 L 29 16 Z" fill="${crownColor}" stroke="#1e293b" stroke-width="0.7"/>
               <path d="M 18 20 C 20 23, 30 23, 32 20" stroke="#1e293b" stroke-width="0.7" fill="none"/>
               <text x="25" y="27" font-size="6" font-weight="900" text-anchor="middle" fill="#0f172a">${labelText}</text>
-              <text x="25" y="32" font-size="5.5" font-weight="bold" text-anchor="middle" fill="${isR ? '#dc2626' : '#1e293b'}">${sym}</text>
-              <!-- النصف السفلي المعكوس -->
+              <text x="25" y="32" font-size="5.5" font-weight="bold" text-anchor="middle" fill="${isR ? "#dc2626" : "#1e293b"}">${sym}</text>
               <g transform="rotate(180 25 35)">
                 <path d="M 12 18 Q 25 10 38 18 L 38 34 L 12 34 Z" fill="${bodyColor}" stroke="#1e293b" stroke-width="0.8"/>
                 <circle cx="25" cy="20" r="5" fill="#fef08a" stroke="#1e293b" stroke-width="0.6"/>
                 <path d="M 21 16 L 25 11 L 29 16 Z" fill="${crownColor}" stroke="#1e293b" stroke-width="0.7"/>
                 <path d="M 18 20 C 20 23, 30 23, 32 20" stroke="#1e293b" stroke-width="0.7" fill="none"/>
                 <text x="25" y="27" font-size="6" font-weight="900" text-anchor="middle" fill="#0f172a">${labelText}</text>
-                <text x="25" y="32" font-size="5.5" font-weight="bold" text-anchor="middle" fill="${isR ? '#dc2626' : '#1e293b'}">${sym}</text>
+                <text x="25" y="32" font-size="5.5" font-weight="bold" text-anchor="middle" fill="${isR ? "#dc2626" : "#1e293b"}">${sym}</text>
               </g>
               <line x1="4" y1="35" x2="46" y2="35" stroke="#94a3b8" stroke-dasharray="2,2"/>
             </svg>
@@ -325,7 +357,10 @@
 
       const tableEl = $("tableCards");
       tableEl.innerHTML = "";
-      (data.table || []).forEach((c) => tableEl.appendChild(createCardEl(c, null)));
+      const tilts = [-6, 4, -3, 7, -5, 3, -8, 5];
+      (data.table || []).forEach((c, idx) => {
+        tableEl.appendChild(createCardEl(c, null, tilts[idx % tilts.length]));
+      });
 
       const handEl = $("handCards");
       handEl.innerHTML = "";
@@ -333,7 +368,7 @@
       myHand.forEach((c, idx) => handEl.appendChild(createCardEl(c, () => playMove(myIdx, idx))));
     }
 
-    function applyMoveToState(state, playerIdx, cardIdx) {
+    function computeNextState(state, playerIdx, cardIdx) {
       const maxP = state.maxPlayers || 2;
       const teamIdx = playerIdx % 2;
       const hands = state.hands.map((h) => [...h]);
@@ -360,7 +395,14 @@
         if (wasEmpty) {
           basras[teamIdx] += 1;
           alertMsg = "بصرة ولد! (+10)";
+        } else {
+          alertMsg = `قش الأرض بالولد (${taken.map(cardLabel).join(" ، ")})`;
         }
+      } else if (isKomi(card) && table.length > 0) {
+        captured[teamIdx].push(card, ...table);
+        table = [];
+        burnedBy = null;
+        alertMsg = `قش الأرض بالكومي (${taken.map(cardLabel).join(" ، ")})`;
       } else if (taken.length > 0) {
         captured[teamIdx].push(card, ...taken);
         const takenSet = new Set(taken);
@@ -368,10 +410,8 @@
         if (table.length === 0) {
           basras[teamIdx] += 1;
           alertMsg = "بصرة! (+10)";
-        } else if (isBaga(card) || taken.some(isBaga)) {
-          alertMsg = "أكلت البجة!";
-        } else if (isDoTayeb(card) || taken.some(isDoTayeb)) {
-          alertMsg = "أكلت الدو الطيب!";
+        } else {
+          alertMsg = `أخذت (${taken.map(cardLabel).join(" ، ")})`;
         }
       } else {
         table.push(card);
@@ -390,32 +430,70 @@
 
       const nextTurn = (playerIdx + 1) % maxP;
       return {
-        ...state,
-        deck,
-        hands,
-        table,
-        captured,
-        basras,
-        burnedBy,
-        turn: nextTurn,
-        alert: alertMsg || ""
+        taken,
+        nextState: {
+          ...state,
+          deck,
+          hands,
+          table,
+          captured,
+          basras,
+          burnedBy,
+          turn: nextTurn,
+          alert: alertMsg || ""
+        }
       };
     }
 
+    function highlightCapturedSlowly(takenCards, onDone) {
+      if (!takenCards || takenCards.length === 0) {
+        onDone();
+        return;
+      }
+      const keys = new Set(takenCards.map(cardKey));
+      const els = Array.from($("tableCards").querySelectorAll(".playing-card"));
+      els.forEach((el) => {
+        if (keys.has(el.dataset.cardKey)) el.classList.add("capturing");
+      });
+      setTimeout(onDone, 900);
+    }
+
     async function playMove(playerIdx, cardIdx) {
+      if (isAnimatingCapture) return;
       if (isBotMode) {
         if (botState.turn !== playerIdx) return toast("مش دورك دلوقتي");
-        botState = applyMoveToState(botState, playerIdx, cardIdx);
-        renderGame(botState);
-        checkBotTurn();
+        const { taken, nextState } = computeNextState(botState, playerIdx, cardIdx);
+        if (taken.length > 0) {
+          isAnimatingCapture = true;
+          toast(`جاري لم: ${taken.map(cardLabel).join(" ، ")}`, 1400);
+          highlightCapturedSlowly(taken, () => {
+            botState = nextState;
+            isAnimatingCapture = false;
+            renderGame(botState);
+            checkBotTurn();
+          });
+        } else {
+          botState = nextState;
+          renderGame(botState);
+          checkBotTurn();
+        }
       } else {
         const ref = doc(db, "rooms", currentRoom);
         const snap = await getDoc(ref);
         if (!snap.exists()) return;
         const data = snap.data();
         if (data.turn !== playerIdx) return toast("مش دورك دلوقتي");
-        const nextState = applyMoveToState(data, playerIdx, cardIdx);
-        await updateDoc(ref, nextState);
+        const { taken, nextState } = computeNextState(data, playerIdx, cardIdx);
+        if (taken.length > 0) {
+          isAnimatingCapture = true;
+          toast(`جاري لم: ${taken.map(cardLabel).join(" ، ")}`, 1400);
+          highlightCapturedSlowly(taken, async () => {
+            await updateDoc(ref, nextState);
+            isAnimatingCapture = false;
+          });
+        } else {
+          await updateDoc(ref, nextState);
+        }
       }
     }
 
@@ -434,9 +512,9 @@
 
         if (burnedByOther && table.length > 0) {
           score += 900 + table.reduce((s, t) => s + cardPointsValue(t), 0) * 35;
-        } else if (isJack(c)) {
-          if (table.length === 0) score += 480;
-          else score += 220 + table.reduce((s, t) => s + cardPointsValue(t), 0) * 75 + table.length * 10;
+        } else if (isJack(c) || isKomi(c)) {
+          if (table.length === 0) score += isJack(c) ? 480 : -350;
+          else score += 260 + table.reduce((s, t) => s + cardPointsValue(t), 0) * 75 + table.length * 12;
         } else if (taken.length > 0) {
           const clearsTable = taken.length === table.length;
           if (clearsTable) score += 1000 + takenPts * 50;
@@ -446,7 +524,6 @@
           if (isBaga(c)) score -= 700;
           if (isDoTayeb(c)) score -= 500;
           if (c.r === 1) score -= 420;
-          if (isKomi(c)) score -= 350;
           if (table.some((t) => t.r === c.r)) score -= 260;
           score += (14 - c.r) * 2 - cardPointsValue(c) * 40;
         }
@@ -467,10 +544,21 @@
           if (!isBotMode || botState.turn !== 1) return;
           const idx = chooseSmartBotCard(botState, 1);
           const card = botState.hands[1][idx];
-          botState = applyMoveToState(botState, 1, idx);
-          botState.alert = botState.alert || `البوت لعب ${cardLabel(card)}`;
-          renderGame(botState);
-        }, 650);
+          const { taken, nextState } = computeNextState(botState, 1, idx);
+          nextState.alert = nextState.alert || `البوت لعب ${cardLabel(card)}`;
+          if (taken.length > 0) {
+            isAnimatingCapture = true;
+            toast(`البوت يلم: ${taken.map(cardLabel).join(" ، ")}`, 1400);
+            highlightCapturedSlowly(taken, () => {
+              botState = nextState;
+              isAnimatingCapture = false;
+              renderGame(botState);
+            });
+          } else {
+            botState = nextState;
+            renderGame(botState);
+          }
+        }, 750);
       }
     }
 
@@ -479,6 +567,7 @@
       isBotMode = true;
       currentRoom = null;
       lastAlert = "";
+      isAnimatingCapture = false;
       const deck = makeDeck();
       const hands = [deck.splice(0, 4), deck.splice(0, 4)];
       const { table, notice } = dealTableClean(deck);
