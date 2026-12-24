@@ -300,7 +300,7 @@
     }
 
     signInAnonymously(auth).catch((e) => {
-      $("status").textContent = "خطأ في تسجيل الدخول المجهول (يمكنك اللعب ضد البوت): " + e.message;
+      $("status").textContent = "خطأ في تسجيل الدخول المجهول (يمكنك اللعب ضد البوت): " + (e.code || e.message);
     });
 
     onAuthStateChanged(auth, (user) => {
@@ -364,10 +364,17 @@
       if (roomUnsub) roomUnsub();
       currentRoom = code;
       $("dealBtn").disabled = false;
-      roomUnsub = onSnapshot(doc(db, "rooms", code), (snap) => {
-        if (!snap.exists()) return;
-        renderGame(snap.data());
-      });
+      roomUnsub = onSnapshot(
+        doc(db, "rooms", code),
+        (snap) => {
+          if (!snap.exists()) return;
+          renderGame(snap.data());
+        },
+        (err) => {
+          $("status").textContent = "خطأ في مزامنة الغرفة: " + (err.code || err.message);
+          toast("خطأ في المزامنة: " + (err.code || err.message), 5000);
+        }
+      );
     }
 
     function renderBreakdown(data, bd) {
@@ -511,7 +518,6 @@
             for (let k = 0; k < 4 && deck.length > 0; k++) hands[i].push(deck.shift());
           }
         } else if (table.length > 0) {
-          // آخر لمّة: صاحب آخر لمّة ياخد كل الورق المتبقي على الأرض
           captured[lastCapturerTeam].push(...table);
           table = [];
           alertMsg = `آخر لمّة: ${lastCapturerTeam === 0 ? "فريق أ" : "فريق ب"} أخذ باقي ورق الأرض`;
@@ -569,21 +575,31 @@
           checkBotTurn();
         }
       } else {
-        const ref = doc(db, "rooms", currentRoom);
-        const snap = await getDoc(ref);
-        if (!snap.exists()) return;
-        const data = snap.data();
-        if (data.turn !== playerIdx) return toast("مش دورك دلوقتي");
-        const { taken, nextState } = computeNextState(data, playerIdx, cardIdx);
-        if (taken.length > 0) {
-          isAnimatingCapture = true;
-          toast(`جاري لم: ${taken.map(cardLabel).join(" ، ")}`, 1400);
-          highlightCapturedSlowly(taken, async () => {
+        try {
+          const ref = doc(db, "rooms", currentRoom);
+          const snap = await getDoc(ref);
+          if (!snap.exists()) return toast("الغرفة مش موجودة");
+          const data = snap.data();
+          if (data.turn !== playerIdx) return toast("مش دورك دلوقتي");
+          const { taken, nextState } = computeNextState(data, playerIdx, cardIdx);
+          if (taken.length > 0) {
+            isAnimatingCapture = true;
+            toast(`جاري لم: ${taken.map(cardLabel).join(" ، ")}`, 1400);
+            highlightCapturedSlowly(taken, async () => {
+              try {
+                await updateDoc(ref, nextState);
+              } catch (e) {
+                toast("فشل تحديث الدور: " + (e.code || e.message), 5000);
+              } finally {
+                isAnimatingCapture = false;
+              }
+            });
+          } else {
             await updateDoc(ref, nextState);
-            isAnimatingCapture = false;
-          });
-        } else {
-          await updateDoc(ref, nextState);
+          }
+        } catch (e) {
+          toast("خطأ أثناء اللعب: " + (e.code || e.message), 5000);
+          isAnimatingCapture = false;
         }
       }
     }
@@ -691,45 +707,64 @@
       const maxP = Number($("modeSelect").value);
       const code = ($("roomCode").value.trim() || String(Math.floor(1000 + Math.random() * 9000)));
       $("roomCode").value = code;
-      const deck = makeDeck();
-      const hands = Array.from({ length: maxP }, () => deck.splice(0, 4));
-      const { table, notice } = dealTableClean(deck);
-      const roomData = {
-        maxPlayers: maxP,
-        players: [{ uid, name: $("playerName").value.trim() || "لاعب 1" }],
-        hands,
-        table,
-        deck,
-        captured: [[], []],
-        basras: [0, 0],
-        scores: [0, 0],
-        turn: 0,
-        burnedBy: null,
-        lastCapturerTeam: 0,
-        alert: notice || `تم إنشاء غرفة (${maxP === 4 ? "2 ضد 2" : "فردي"}) بكود ${code}`
-      };
-      await setDoc(doc(db, "rooms", code), roomData);
-      subscribeRoom(code);
-      $("status").textContent = `غرفة نشطة بكود: ${code}`;
+      $("status").textContent = `جاري إنشاء غرفة ${code}...`;
+
+      try {
+        const deck = makeDeck();
+        const hands = Array.from({ length: maxP }, () => deck.splice(0, 4));
+        const { table, notice } = dealTableClean(deck);
+        const roomData = {
+          maxPlayers: maxP,
+          players: [{ uid, name: $("playerName").value.trim() || "لاعب 1" }],
+          hands,
+          table,
+          deck,
+          captured: [[], []],
+          basras: [0, 0],
+          scores: [0, 0],
+          turn: 0,
+          burnedBy: null,
+          lastCapturerTeam: 0,
+          alert: notice || `تم إنشاء غرفة (${maxP === 4 ? "2 ضد 2" : "فردي"}) بكود ${code}`
+        };
+        await setDoc(doc(db, "rooms", code), roomData);
+        subscribeRoom(code);
+        $("status").textContent = `غرفة نشطة بكود: ${code}`;
+      } catch (e) {
+        const msg = e.code || e.message || "خطأ غير معروف";
+        $("status").textContent = "فشل إنشاء الغرفة: " + msg;
+        toast("فشل إنشاء الغرفة: " + msg, 5500);
+      }
     };
 
     $("joinBtn").onclick = async () => {
       if (!uid) return toast("انتظر اكتمال الاتصال بـ Firebase");
       const code = $("roomCode").value.trim();
       if (!code) return toast("اكتب كود الغرفة");
-      const ref = doc(db, "rooms", code);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) return toast("الغرفة غير موجودة");
-      const data = snap.data();
-      const maxP = data.maxPlayers || 2;
-      const players = [...(data.players || [])];
-      if (!players.some((p) => p.uid === uid)) {
-        if (players.length >= maxP) return toast("الغرفة ممتلئة");
-        players.push({ uid, name: $("playerName").value.trim() || `لاعب ${players.length + 1}` });
-        await updateDoc(ref, { players, alert: `${players[players.length - 1].name} انضم للغرفة` });
+      $("status").textContent = `جاري الدخول للغرفة ${code}...`;
+
+      try {
+        const ref = doc(db, "rooms", code);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          $("status").textContent = `الغرفة ${code} غير موجودة`;
+          return toast("الغرفة غير موجودة");
+        }
+        const data = snap.data();
+        const maxP = data.maxPlayers || 2;
+        const players = [...(data.players || [])];
+        if (!players.some((p) => p.uid === uid)) {
+          if (players.length >= maxP) return toast("الغرفة ممتلئة");
+          players.push({ uid, name: $("playerName").value.trim() || `لاعب ${players.length + 1}` });
+          await updateDoc(ref, { players, alert: `${players[players.length - 1].name} انضم للغرفة` });
+        }
+        subscribeRoom(code);
+        $("status").textContent = `دخلت غرفة: ${code}`;
+      } catch (e) {
+        const msg = e.code || e.message || "خطأ غير معروف";
+        $("status").textContent = "فشل الدخول للغرفة: " + msg;
+        toast("فشل الدخول للغرفة: " + msg, 5500);
       }
-      subscribeRoom(code);
-      $("status").textContent = `دخلت غرفة: ${code}`;
     };
 
     $("dealBtn").onclick = async () => {
@@ -757,28 +792,34 @@
         return;
       }
       if (!currentRoom) return;
-      const ref = doc(db, "rooms", currentRoom);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) return;
-      const data = snap.data();
-      const maxP = data.maxPlayers || 2;
-      const roundPts = calcRoundPoints(data);
-      const nextScores = [data.scores[0] + roundPts[0], data.scores[1] + roundPts[1]];
-      const deck = makeDeck();
-      const hands = Array.from({ length: maxP }, () => deck.splice(0, 4));
-      const { table, notice } = dealTableClean(deck);
-      await updateDoc(ref, {
-        hands,
-        table,
-        deck,
-        captured: [[], []],
-        basras: [0, 0],
-        scores: nextScores,
-        turn: 0,
-        burnedBy: null,
-        lastCapturerTeam: 0,
-        alert: notice || `نهاية الدور: الأول +${roundPts[0]} | الثاني +${roundPts[1]}`
-      });
+      try {
+        const ref = doc(db, "rooms", currentRoom);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return toast("الغرفة غير موجودة");
+        const data = snap.data();
+        const maxP = data.maxPlayers || 2;
+        const roundPts = calcRoundPoints(data);
+        const nextScores = [data.scores[0] + roundPts[0], data.scores[1] + roundPts[1]];
+        const deck = makeDeck();
+        const hands = Array.from({ length: maxP }, () => deck.splice(0, 4));
+        const { table, notice } = dealTableClean(deck);
+        await updateDoc(ref, {
+          hands,
+          table,
+          deck,
+          captured: [[], []],
+          basras: [0, 0],
+          scores: nextScores,
+          turn: 0,
+          burnedBy: null,
+          lastCapturerTeam: 0,
+          alert: notice || `نهاية الدور: الأول +${roundPts[0]} | الثاني +${roundPts[1]}`
+        });
+      } catch (e) {
+        const msg = e.code || e.message || "خطأ غير معروف";
+        $("status").textContent = "فشل توزيع الدور الجديد: " + msg;
+        toast("فشل توزيع الدور الجديد: " + msg, 5500);
+      }
     };
   </script>
 </body>
