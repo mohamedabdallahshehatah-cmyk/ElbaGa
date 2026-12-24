@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>بصرة الشلة - أونلاين وبوت</title>
+  <title>العشرة البجة</title>
   <style>
-    :root { --felt: #0f4c3a; --felt-dark: #093024; --gold: #e5b84b; --panel: #13221d; --text: #f6f7f5; }
+    :root { --felt: #0f4c3a; --felt-dark: #093024; --gold: #e5b84b; --text: #f6f7f5; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: radial-gradient(circle at top, var(--felt), var(--felt-dark)); color: var(--text); min-height: 100vh; padding: 14px; }
     .app { max-width: 960px; margin: 0 auto; }
-    .card-box { background: rgba(10, 20, 17, 0.82); border: 1px solid rgba(229, 184, 75, 0.35); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-    h1 { margin: 0 0 8px; font-size: 1.45rem; color: var(--gold); }
+    .card-box { background: rgba(10, 20, 17, 0.84); border: 1px solid rgba(229, 184, 75, 0.35); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; color: var(--gold); }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     input, select, button { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); font-size: 0.92rem; }
     input, select { background: #0c1613; color: var(--text); min-width: 120px; }
@@ -19,20 +19,29 @@
     button.bot-btn { background: #2563eb; color: #fff; }
     .status { margin-top: 8px; font-size: 0.9rem; color: #d8efe6; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
-    .cards { display: flex; flex-wrap: wrap; gap: 8px; min-height: 108px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,0.28); }
-    .playing-card { width: 70px; height: 100px; border-radius: 8px; background: #fff; color: #111; border: 1px solid #d4d4d4; display: flex; flex-direction: column; justify-content: space-between; padding: 6px; font-weight: 700; cursor: pointer; user-select: none; transition: transform 0.1s; }
+    .cards { display: flex; flex-wrap: wrap; gap: 9px; min-height: 116px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,0.28); }
+    .playing-card {
+      width: 76px; height: 110px; border-radius: 10px;
+      background: linear-gradient(180deg, #ffffff 0%, #f4f4f2 100%);
+      color: #141414; border: 1.5px solid #cbd5e1;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.28);
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 6px 7px; font-weight: 800; cursor: pointer; user-select: none;
+      transition: transform 0.12s ease;
+    }
     .playing-card:hover { transform: translateY(-4px); }
     .playing-card.red { color: #b91c1c; }
-    .playing-card .suit { font-size: 1.25rem; text-align: center; }
-    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #111827; color: var(--gold); border: 1px solid var(--gold); padding: 10px 18px; border-radius: 999px; font-weight: 700; display: none; z-index: 50; text-align: center; max-width: 90vw; }
-    .rules { font-size: 0.85rem; line-height: 1.6; color: #dce7e2; }
+    .playing-card .top-row, .playing-card .bot-row { display: flex; justify-content: space-between; font-size: 0.85rem; line-height: 1; }
+    .playing-card .bot-row { transform: rotate(180deg); }
+    .playing-card .center-suit { font-size: 1.7rem; text-align: center; line-height: 1; }
+    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #111827; color: var(--gold); border: 1px solid var(--gold); padding: 10px 18px; border-radius: 999px; font-weight: 700; display: none; z-index: 50; text-align: center; max-width: 92vw; }
     .players-list { font-size: 0.86rem; color: #cde3da; margin-top: 6px; }
   </style>
 </head>
 <body>
   <div class="app">
     <div class="card-box">
-      <h1>بصرة الشلة</h1>
+      <h1>العشرة البجة</h1>
       <div class="row">
         <input id="playerName" placeholder="اسمك" value="محمد" />
         <select id="modeSelect">
@@ -68,11 +77,6 @@
     <div class="card-box">
       <strong>ورقك (اضغط على ورقة للعبها)</strong>
       <div id="handCards" class="cards"></div>
-    </div>
-
-    <div class="card-box rules">
-      <strong>القوانين:</strong> القص = 1 | الولد = 1 | الدو الطيب (2♣) = 2 | البجة (10♦) = 3 | الأكثرية (>26 كارت) = 3 | البصرة = +10 | 7♦ الكومي = حرق/بصرة.<br />
-      <strong>وضع 4 لاعبين (2 ضد 2):</strong> فريق أ (اللاعب 1 + اللاعب 3) ضد فريق ب (اللاعب 2 + اللاعب 4).
     </div>
   </div>
   <div id="toast" class="toast"></div>
@@ -114,7 +118,7 @@
       el.textContent = msg;
       el.style.display = "block";
       clearTimeout(toast._t);
-      toast._t = setTimeout(() => (el.style.display = "none"), 2600);
+      toast._t = setTimeout(() => (el.style.display = "none"), 3200);
     };
 
     const cardLabel = (c) => (RANK_LBL[c.r] || c.r) + SUIT_SYM[c.s];
@@ -122,12 +126,13 @@
     const isKomi = (c) => c.r === 7 && c.s === "D";
     const isDoTayeb = (c) => c.r === 2 && c.s === "C";
     const isBaga = (c) => c.r === 10 && c.s === "D";
+    const isJack = (c) => c.r === 11;
 
     const cardPointsValue = (c) => {
       if (isBaga(c)) return 3;
       if (isDoTayeb(c)) return 2;
       if (c.r === 1) return 1;
-      if (c.r === 11) return 1;
+      if (isJack(c)) return 1;
       return 0;
     };
 
@@ -141,7 +146,29 @@
       return d;
     }
 
-    // حساب نقاط الفرق (الفريق 0 = اللاعبين 0 و 2، الفريق 1 = اللاعبين 1 و 3)
+    // إرجاع الولد والكومي لآخر الكوتشينة عند توزيع الأرض مع إشعار المستخدم
+    function dealTableClean(deck) {
+      const table = [];
+      const movedToBack = [];
+      let safety = 0;
+
+      while (table.length < 4 && deck.length > 0 && safety < 200) {
+        safety++;
+        const card = deck.shift();
+        if (isJack(card) || isKomi(card)) {
+          deck.push(card);
+          movedToBack.push(cardLabel(card));
+        } else {
+          table.push(card);
+        }
+      }
+
+      const notice = movedToBack.length > 0
+        ? `تنبيه: تم إرجاع (${movedToBack.join(" ، ")}) لآخر الورق`
+        : "";
+      return { table, notice };
+    }
+
     function calcRoundPoints(state) {
       const p = [0, 0];
       const cap = state.captured || [[], []];
@@ -150,9 +177,7 @@
       else if (counts[1] > 26 || counts[1] > counts[0]) p[1] += 3;
 
       for (let t = 0; t < 2; t++) {
-        for (const c of cap[t]) {
-          p[t] += cardPointsValue(c);
-        }
+        for (const c of cap[t]) p[t] += cardPointsValue(c);
         p[t] += (state.basras?.[t] || 0) * 10;
       }
       return p;
@@ -168,6 +193,16 @@
         if (!isBotMode) $("status").textContent = "متصل بـ Firebase (جاهز للأونلاين أو البوت)";
       }
     });
+
+    function createCardEl(c, onClick) {
+      const lbl = RANK_LBL[c.r] || c.r;
+      const sym = SUIT_SYM[c.s];
+      const div = document.createElement("div");
+      div.className = "playing-card" + (isRed(c) ? " red" : "");
+      div.innerHTML = `<div class="top-row"><span>${lbl}</span><span>${sym}</span></div><div class="center-suit">${sym}</div><div class="bot-row"><span>${lbl}</span><span>${sym}</span></div>`;
+      if (onClick) div.onclick = onClick;
+      return div;
+    }
 
     function subscribeRoom(code) {
       isBotMode = false;
@@ -208,41 +243,35 @@
 
       const tableEl = $("tableCards");
       tableEl.innerHTML = "";
-      (data.table || []).forEach((c) => {
-        const div = document.createElement("div");
-        div.className = "playing-card" + (isRed(c) ? " red" : "");
-        div.innerHTML = `<span>${RANK_LBL[c.r] || c.r}</span><span class="suit">${SUIT_SYM[c.s]}</span><span>${cardLabel(c)}</span>`;
-        tableEl.appendChild(div);
-      });
+      (data.table || []).forEach((c) => tableEl.appendChild(createCardEl(c, null)));
 
       const handEl = $("handCards");
       handEl.innerHTML = "";
       const myHand = data.hands?.[myIdx] || [];
-      myHand.forEach((c, idx) => {
-        const div = document.createElement("div");
-        div.className = "playing-card" + (isRed(c) ? " red" : "");
-        div.innerHTML = `<span>${RANK_LBL[c.r] || c.r}</span><span class="suit">${SUIT_SYM[c.s]}</span><span>${cardLabel(c)}</span>`;
-        div.onclick = () => playMove(myIdx, idx);
-        handEl.appendChild(div);
-      });
+      myHand.forEach((c, idx) => handEl.appendChild(createCardEl(c, () => playMove(myIdx, idx))));
     }
 
+    // قواعد اللعب العادية (مطابقة مباشرة أو ولد يلم الأرض أو حرق كومي)
     function applyMoveToState(state, playerIdx, cardIdx) {
       const maxP = state.maxPlayers || 2;
       const teamIdx = playerIdx % 2;
       const hands = state.hands.map((h) => [...h]);
       const card = hands[playerIdx].splice(cardIdx, 1)[0];
       let table = [...state.table];
-      const captured = [ [...state.captured[0]], [...state.captured[1]] ];
+      const captured = [[...state.captured[0]], [...state.captured[1]]];
       const basras = [...state.basras];
       let burnedBy = state.burnedBy ?? null;
       let alertMsg = "";
 
-      if (isDoTayeb(card)) alertMsg = "نزل الدو الطيب (2♣)!";
-      if (isBaga(card)) alertMsg = "نزلت البجة (10♦)!";
-
       const matches = table.filter((t) => t.r === card.r);
-      if (card.r === 11) {
+
+      if (burnedBy !== null && burnedBy % 2 !== teamIdx && table.length > 0) {
+        captured[teamIdx].push(card, ...table);
+        table = [];
+        burnedBy = null;
+        basras[teamIdx] += 1;
+        alertMsg = "بصرة حرق الكومي! (+10)";
+      } else if (isJack(card)) {
         const wasEmpty = table.length === 0;
         captured[teamIdx].push(card, ...table);
         table = [];
@@ -251,18 +280,16 @@
           basras[teamIdx] += 1;
           alertMsg = "بصرة ولد! (+10)";
         }
-      } else if (burnedBy !== null && burnedBy % 2 !== teamIdx) {
-        captured[teamIdx].push(card, ...table);
-        table = [];
-        burnedBy = null;
-        basras[teamIdx] += 1;
-        alertMsg = "بصرة حرق الكومي! (+10)";
       } else if (matches.length > 0) {
         captured[teamIdx].push(card, ...matches);
         table = table.filter((t) => t.r !== card.r);
         if (table.length === 0) {
           basras[teamIdx] += 1;
           alertMsg = "بصرة! (+10)";
+        } else if (isBaga(card) || matches.some(isBaga)) {
+          alertMsg = "أكلت البجة!";
+        } else if (isDoTayeb(card) || matches.some(isDoTayeb)) {
+          alertMsg = "أكلت الدو الطيب!";
         }
       } else {
         table.push(card);
@@ -289,7 +316,7 @@
         basras,
         burnedBy,
         turn: nextTurn,
-        alert: alertMsg || state.alert || ""
+        alert: alertMsg || ""
       };
     }
 
@@ -310,49 +337,41 @@
       }
     }
 
-    // الذكاء الاصطناعي للبوت (أولوية قصوى للبصرة وللورق اللي ببنط وعدم ترك بصرة)
+    // بوت ذكي على القواعد العادية: أولوية للبصرة والبنط، وعدم ترك بصرة سهلة إلا للضرورة
     function chooseSmartBotCard(state, botIdx) {
       const hand = state.hands[botIdx];
       const table = state.table;
       const burnedByOther = state.burnedBy !== null && state.burnedBy !== undefined && state.burnedBy % 2 !== botIdx % 2;
 
       let bestIdx = 0;
-      let bestScore = -9999;
+      let bestScore = -99999;
 
       hand.forEach((c, idx) => {
         let score = 0;
         const matches = table.filter((t) => t.r === c.r);
         const matchPts = matches.reduce((s, t) => s + cardPointsValue(t), 0) + cardPointsValue(c);
 
-        if (burnedByOther) {
-          // كسب حرق الكومي وأخذ كل الأرض ببنط بصرة
-          score += 500 + table.reduce((s, t) => s + cardPointsValue(t), 0) * 15 + table.length * 5;
-        } else if (c.r === 11) {
+        if (burnedByOther && table.length > 0) {
+          score += 900 + table.reduce((s, t) => s + cardPointsValue(t), 0) * 35;
+        } else if (isJack(c)) {
           if (table.length === 0) {
-            score += 450; // بصرة ولد!
+            score += 480; // بصرة ولد
           } else {
             const tablePts = table.reduce((s, t) => s + cardPointsValue(t), 0);
-            score += 120 + tablePts * 40 + table.length * 6;
+            score += 220 + tablePts * 75 + table.length * 10;
           }
         } else if (matches.length > 0) {
           const clearsTable = matches.length === table.length;
-          if (clearsTable) {
-            score += 600 + matchPts * 30; // بصرة + بنط
-          } else {
-            score += 150 + matchPts * 45 + matches.length * 8; // أكل بنط
-          }
+          if (clearsTable) score += 1000 + matchPts * 50;
+          else score += 260 + matchPts * 80 + matches.length * 12;
         } else {
-          // حالة الرمي على الأرض بدون أكل (ممنوع يسيب بصرة أو يرمي بنط إلا للضرورة القصوى)
-          if (table.length === 0) {
-            if (isKomi(c)) score -= 80; // حرق كومي مخاطرة فقط لو مفيش بديل آمن
-            else score -= 40;
-          }
-          if (isBaga(c)) score -= 300;
-          if (isDoTayeb(c)) score -= 220;
-          if (c.r === 1) score -= 180;
-          if (isKomi(c) && table.length > 0) score -= 150;
-          // تفضيل رمي الأوراق العادية الصغيرة بدون قيمة
-          score += (10 - cardPointsValue(c) * 10);
+          if (table.length === 0) score -= 140;
+          if (isBaga(c)) score -= 700;
+          if (isDoTayeb(c)) score -= 500;
+          if (c.r === 1) score -= 420;
+          if (isKomi(c)) score -= 350;
+          if (table.some((t) => t.r === c.r)) score -= 260;
+          score += (14 - c.r) * 2 - cardPointsValue(c) * 40;
         }
 
         if (score > bestScore) {
@@ -374,7 +393,7 @@
           botState = applyMoveToState(botState, 1, idx);
           botState.alert = botState.alert || `البوت لعب ${cardLabel(card)}`;
           renderGame(botState);
-        }, 700);
+        }, 650);
       }
     }
 
@@ -383,18 +402,20 @@
       isBotMode = true;
       currentRoom = null;
       const deck = makeDeck();
+      const hands = [deck.splice(0, 4), deck.splice(0, 4)];
+      const { table, notice } = dealTableClean(deck);
       botState = {
         maxPlayers: 2,
         players: [{ uid: "me", name: $("playerName").value.trim() || "محمد" }, { uid: "bot", name: "البوت الذكي" }],
+        hands,
+        table,
         deck,
-        hands: [deck.splice(0, 4), deck.splice(0, 4)],
-        table: deck.splice(0, 4),
         captured: [[], []],
         basras: [0, 0],
         scores: [0, 0],
         turn: 0,
         burnedBy: null,
-        alert: "بدأت اللعب ضد البوت الذكي!"
+        alert: notice || "بدأت اللعب ضد البوت الذكي!"
       };
       $("dealBtn").disabled = false;
       $("status").textContent = "أنت تلعب ضد البوت الذكي (بدون إنترنت)";
@@ -409,18 +430,19 @@
       $("roomCode").value = code;
       const deck = makeDeck();
       const hands = Array.from({ length: maxP }, () => deck.splice(0, 4));
+      const { table, notice } = dealTableClean(deck);
       const roomData = {
         maxPlayers: maxP,
         players: [{ uid, name: $("playerName").value.trim() || "لاعب 1" }],
-        deck,
         hands,
-        table: deck.splice(0, 4),
+        table,
+        deck,
         captured: [[], []],
         basras: [0, 0],
         scores: [0, 0],
         turn: 0,
         burnedBy: null,
-        alert: `تم إنشاء غرفة (${maxP === 4 ? "2 ضد 2" : "فردي"}) بكود ${code}`
+        alert: notice || `تم إنشاء غرفة (${maxP === 4 ? "2 ضد 2" : "فردي"}) بكود ${code}`
       };
       await setDoc(doc(db, "rooms", code), roomData);
       subscribeRoom(code);
@@ -451,17 +473,19 @@
         const roundPts = calcRoundPoints(botState);
         const nextScores = [botState.scores[0] + roundPts[0], botState.scores[1] + roundPts[1]];
         const deck = makeDeck();
+        const hands = [deck.splice(0, 4), deck.splice(0, 4)];
+        const { table, notice } = dealTableClean(deck);
         botState = {
           ...botState,
+          hands,
+          table,
           deck,
-          hands: [deck.splice(0, 4), deck.splice(0, 4)],
-          table: deck.splice(0, 4),
           captured: [[], []],
           basras: [0, 0],
           scores: nextScores,
           turn: 0,
           burnedBy: null,
-          alert: "تم توزيع دور جديد!"
+          alert: notice || "تم توزيع دور جديد!"
         };
         renderGame(botState);
         return;
@@ -476,16 +500,17 @@
       const nextScores = [data.scores[0] + roundPts[0], data.scores[1] + roundPts[1]];
       const deck = makeDeck();
       const hands = Array.from({ length: maxP }, () => deck.splice(0, 4));
+      const { table, notice } = dealTableClean(deck);
       await updateDoc(ref, {
-        deck,
         hands,
-        table: deck.splice(0, 4),
+        table,
+        deck,
         captured: [[], []],
         basras: [0, 0],
         scores: nextScores,
         turn: 0,
         burnedBy: null,
-        alert: "تم توزيع دور جديد!"
+        alert: notice || "تم توزيع دور جديد!"
       });
     };
   </script>
